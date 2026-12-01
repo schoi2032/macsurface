@@ -150,14 +150,18 @@ function startInkGPU(canvas) {
   const display = program(`
     void main() {
       vec3 dyed = texture(source, uv).rgb;
-      vec3 halo = texture(source, uv + vec2(grid.x, grid.y)).rgb
-                + texture(source, uv + vec2(grid.x, -grid.y)).rgb
-                + texture(source, uv + vec2(-grid.x, grid.y)).rgb
-                + texture(source, uv - grid).rgb;
-      vec3 light = 1.0 - exp(-1.35 * dyed - 0.11 * halo);
+      vec3 upper = texture(source, uv + grid).rgb
+                 + texture(source, uv + vec2(-grid.x, grid.y)).rgb;
+      vec3 lower = texture(source, uv - grid).rgb
+                 + texture(source, uv + vec2(grid.x, -grid.y)).rgb;
+      vec3 light = 1.0 - exp(-1.39 * dyed - 0.085 * (upper + lower));
       float density = max(dyed.r, max(dyed.g, dyed.b));
-      float shine = 0.2 * smoothstep(0.8, 2.8, density);
-      vec3 color = vec3(0.012, 0.017, 0.034) + light + shine * vec3(0.44, 0.84, 1.0);
+      float ridge = clamp(dot(lower - upper, vec3(0.06, 0.20, 0.16)), -0.6, 0.6);
+      float shine = 0.16 * smoothstep(0.8, 2.8, density);
+      float edgeLight = max(ridge, 0.0) * smoothstep(0.012, 0.55, density);
+      vec3 tint = vec3(0.44, 0.84, 1.0);
+      vec3 litInk = light * (1.0 + 0.17 * ridge) + (shine + 0.13 * edgeLight) * tint;
+      vec3 color = vec3(0.012, 0.017, 0.034) + litInk;
       result = vec4(clamp(color, 0.0, 1.0), 1);
     }
   `);
@@ -216,8 +220,11 @@ function startInkGPU(canvas) {
   const jade = [.025, .95, .3];
   let velocity, ink, pressure, spin, spread, grid, aspect;
   let lastPoint, lastInput = -Infinity, lastFrame = 0, active = false, lost = false;
+  let idleVisibility = 1;
   gl.clearColor(0, 0, 0, 0);
   gl.bindVertexArray(gl.createVertexArray());
+
+  const idleLimit = 12500;
 
   function paint() {
     const glow = 2.3 / ink.read.height;
@@ -230,6 +237,7 @@ function startInkGPU(canvas) {
     }
     pending.length = 0;
     active = false;
+    idleVisibility = 1;
     lastPoint = null;
     paint();
   }
@@ -275,7 +283,7 @@ function startInkGPU(canvas) {
     active = true;
   }
 
-  function step() {
+  function step(idleRetention) {
     for (const { point, direction, distance, pressed, pigment } of pending) {
       draw(stir, velocity.write, {source: velocity.read}, {
         point, direction, aspect, radius: .047,
@@ -303,16 +311,20 @@ function startInkGPU(canvas) {
     }
     draw(project, velocity.write, {source: velocity.read, auxiliary: pressure.read}, {grid});
     swap(velocity);
-    draw(advection, ink.write, {source: ink.read, auxiliary: velocity.read}, {grid, retention: .983});
+    draw(advection, ink.write, {source: ink.read, auxiliary: velocity.read}, {grid, retention: .983 * idleRetention});
     swap(ink);
   }
 
   function animate(now) {
     if (lost) return;
-    if (active && (reducedMotion.matches || now - lastInput > 12500)) {
+    if (active && (reducedMotion.matches || now - lastInput >= idleLimit)) {
       clear();
     } else if (active && now - lastFrame >= 22) {
-      step();
+      const fade = Math.max(0, (now - lastInput - 6500) / (idleLimit - 6500));
+      const visibility = 1 - fade * fade * (3 - 2 * fade);
+      const idleRetention = Math.min(1, visibility / Math.max(idleVisibility, 0.00001));
+      step(idleRetention);
+      idleVisibility = visibility;
       paint();
       lastFrame = now;
     }
