@@ -284,7 +284,7 @@ function startInkGPU(canvas) {
       swap(velocity);
       draw(deposit, ink.write, {source: ink.read}, {
         point, direction, aspect, pigment,
-        radius: pressed ? .022 : .016,
+        radius: pressed ? .025 : .0185,
         strength: pressed ? 1.4 : .86
       });
       swap(ink);
