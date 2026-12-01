@@ -46,19 +46,36 @@ enum Scene: Equatable {
 final class WallpaperWindow: NSWindow {
     override var canBecomeKey: Bool { !ignoresMouseEvents }
     override var canBecomeMain: Bool { false }
+
+    func setInteractive(_ interactive: Bool) {
+        ignoresMouseEvents = !interactive
+        let desktopLayer = interactive ? CGWindowLevelForKey(.desktopIconWindow) : CGWindowLevelForKey(.desktopWindow)
+        level = NSWindow.Level(rawValue: Int(desktopLayer) + 1)
+        if !interactive && isKeyWindow { resignKey() }
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown && canBecomeKey && !isKeyWindow {
+            makeKey()
+        }
+        super.sendEvent(event)
+    }
 }
 
 final class WallpaperView: WKWebView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
+final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     private let defaults = UserDefaults.standard
     private var scene = Scene()
     private var recent: [Scene] = []
     private var paused = false
     private var interactive = false
+    private var webInteraction: Bool { defaults.object(forKey: "webInteractive") as? Bool ?? true }
     private var scriptServer: ScriptServer?
+    private var inkPointerTimer: Timer?
+    private var lastInkPointer: NSPoint?
     private var windows: [WallpaperWindow] = []
     private var status: NSStatusItem!
     private var settings: NSWindow?
@@ -73,7 +90,8 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         scene = Scene(defaults.dictionary(forKey: "scene") as? [String: String] ?? [:])
         recent = (defaults.array(forKey: "recent") as? [[String: String]] ?? []).map(Scene.init)
         paused = defaults.bool(forKey: "paused")
-        interactive = defaults.bool(forKey: "interactive")
+        if case .web = scene { interactive = webInteraction }
+        else { interactive = defaults.bool(forKey: "interactive") }
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let icon = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: "MacSurface") {
             icon.isTemplate = true
@@ -114,6 +132,11 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         ink.state = scene == .ink ? .on : .off
         menu.addItem(ink)
         menu.addItem(item("Use a website…", #selector(chooseWebsite)))
+        if case .web = scene {
+            menu.addItem(item("Website Back", #selector(websiteBack), key: "["))
+            menu.addItem(item("Website Forward", #selector(websiteForward), key: "]"))
+            menu.addItem(item("Open in Default Browser", #selector(openInBrowser)))
+        }
         menu.addItem(item("Add a JavaScript scene…", #selector(chooseLocal)))
         menu.addItem(item("Open an HTML scene…", #selector(chooseHTML)))
         if !recent.isEmpty {
@@ -147,6 +170,8 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     private func play(_ next: Scene) {
         scene = next
+        if case .web = next { interactive = webInteraction }
+        else { interactive = defaults.bool(forKey: "interactive") }
         paused = false
         defaults.set(false, forKey: "paused")
         defaults.set(scene.record, forKey: "scene")
@@ -174,14 +199,19 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
 
     @objc private func toggleInteraction() {
         interactive.toggle()
-        defaults.set(interactive, forKey: "interactive")
-        for window in windows { window.ignoresMouseEvents = !interactive }
+        if case .web = scene { defaults.set(interactive, forKey: "webInteractive") }
+        else { defaults.set(interactive, forKey: "interactive") }
+        for window in windows { window.setInteractive(interactive) }
+        updateInkPointerTracking()
         refreshControls()
     }
 
     @objc private func render() {
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
+        inkPointerTimer?.invalidate()
+        inkPointerTimer = nil
+        lastInkPointer = nil
         scriptServer = nil
         outputError = nil
         refreshControls()
@@ -207,19 +237,47 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         } else {
             makeWindows()
         }
+        updateInkPointerTracking()
+    }
+
+    private func updateInkPointerTracking() {
+        inkPointerTimer?.invalidate()
+        inkPointerTimer = nil
+        lastInkPointer = nil
+        guard scene == .ink, !paused, !interactive else { return }
+
+        let timer = Timer(timeInterval: 1.0 / 30, target: self,
+                          selector: #selector(updateInkPointer), userInfo: nil, repeats: true)
+        timer.tolerance = 0.004
+        RunLoop.main.add(timer, forMode: .common)
+        inkPointerTimer = timer
+    }
+
+    @objc private func updateInkPointer() {
+        let pointer = NSEvent.mouseLocation
+        guard let previous = lastInkPointer, pointer != previous else {
+            lastInkPointer = pointer
+            return
+        }
+        lastInkPointer = pointer
+        guard let window = windows.first(where: { $0.isVisible && $0.frame.contains(pointer) }),
+              let web = window.contentView as? WKWebView else { return }
+        let x = pointer.x - window.frame.minX
+        let y = window.frame.maxY - pointer.y
+        web.evaluateJavaScript("window.macSurfaceInkPointer?.(\(x), \(y))", completionHandler: nil)
     }
 
     private func makeWindows(scriptURL: URL? = nil) {
         for screen in NSScreen.screens {
             let web = WallpaperView(frame: .zero)
             web.navigationDelegate = self
+            web.uiDelegate = self
             let window = WallpaperWindow(contentRect: screen.frame, styleMask: .borderless,
                                          backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.backgroundColor = NSColor(srgbRed: 0.06, green: 0.07, blue: 0.10, alpha: 1)
-            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 1)
             window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-            window.ignoresMouseEvents = !interactive
+            window.setInteractive(interactive)
             window.acceptsMouseMovedEvents = true
             window.contentView = web
             window.setFrame(screen.frame, display: false)
@@ -240,7 +298,9 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        windows.first { $0.contentView === webView }?.orderBack(nil)
+        if let window = windows.first(where: { $0.contentView === webView }), !window.isVisible {
+            window.orderBack(nil)
+        }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -273,6 +333,33 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         decisionHandler(allowed ? .allow : .cancel)
     }
 
+    private var activeWebsite: WKWebView? {
+        let pointer = NSEvent.mouseLocation
+        let window = windows.first(where: { $0.isKeyWindow })
+            ?? windows.first(where: { $0.frame.contains(pointer) })
+            ?? windows.first
+        return window?.contentView as? WKWebView
+    }
+
+    @objc private func websiteBack() { activeWebsite?.goBack() }
+
+    @objc private func websiteForward() { activeWebsite?.goForward() }
+
+    @objc private func openInBrowser() {
+        guard case .web(let home) = scene else { return }
+        NSWorkspace.shared.open(activeWebsite?.url ?? home)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if case .web = scene, navigationAction.targetFrame == nil,
+           let scheme = navigationAction.request.url?.scheme?.lowercased(),
+           ["http", "https"].contains(scheme) {
+            webView.load(navigationAction.request)
+        }
+        return nil
+    }
+
     @objc private func chooseWebsite() {
         showSettings()
         guard let settings else { return }
@@ -298,6 +385,8 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
                 return
             }
             self.play(.web(url))
+            if self.interactive { settings.orderOut(nil) }
+
         }
     }
 
@@ -342,7 +431,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate {
             interactionButton = interaction
             let pause = NSButton(title: "", target: self, action: #selector(togglePause))
             pauseButton = pause
-            let hint = NSTextField(wrappingLabelWithString: "Interactive mode sends desktop clicks to the wallpaper. Switch it off in the menu bar to use desktop icons again.")
+            let hint = NSTextField(wrappingLabelWithString: "Interactive mode lets you click, scroll, and type on the desktop. Switch it off to show desktop icons again.")
             hint.textColor = .secondaryLabelColor
             let error = NSTextField(wrappingLabelWithString: "")
             error.textColor = .systemRed

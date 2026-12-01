@@ -10,7 +10,7 @@ The default build uses ad hoc signing. Set `MACSURFACE_SIGNING_IDENTITY` to a De
 
 ## Use MacSurface
 
-Click the MacSurface icon in the menu bar to select a wallpaper, pause, or reload. Enable **Interactive wallpaper** to send clicks, scrolls, and pointer movement to the wallpaper. Turn it off to reach desktop icons again. Closing Settings leaves the wallpaper running. **Quit MacSurface** exits the app, and MacSurface remembers your last scene for the next launch.
+Click the MacSurface icon in the menu bar to select a wallpaper, pause, or reload. Enable **Interactive wallpaper** to send clicks, scrolls, and pointer movement to the wallpaper. Website wallpapers start interactive. Turn it off to reach desktop icons again. The menu bar includes website history controls and a shortcut to open the current page in your browser. Closing Settings leaves the wallpaper running. **Quit MacSurface** exits the app, and MacSurface remembers your last scene for the next launch.
 
 ## Bring a JavaScript scene
 
