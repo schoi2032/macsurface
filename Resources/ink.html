@@ -153,7 +153,7 @@ function trail(clientX, clientY, pressed = false) {
   const dy = previous ? y - previous.y : 0;
   if (previous && Math.hypot(dx, dy) < .08 && !pressed) return;
   const steps = Math.min(40, Math.max(1, Math.ceil(Math.hypot(dx, dy) / 1.35)));
-  const radius = Math.max(2.2, Math.min(width, height) * .034) * (pressed ? 1.35 : 1);
+  const radius = Math.max(4.4, Math.min(width, height) * .068) * (pressed ? 1.35 : 1);
   for (let step = 1; step <= steps; step++) {
     const fraction = step / steps;
     const px = x - dx * (1 - fraction), py = y - dy * (1 - fraction);
