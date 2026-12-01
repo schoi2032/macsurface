@@ -39,7 +39,11 @@
     figcaption{color:var(--muted);font-size:.88rem;margin-top:10px}
     section{padding:48px 0;border-top:1px solid var(--line)}
     h2{font-size:clamp(2.5rem,5vw,4rem);line-height:1;margin-bottom:24px}
-    .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+    .gallery,.modes{display:grid;gap:16px}
+    .gallery{grid-template-columns:repeat(4,1fr);margin-bottom:16px}
+    .modes{grid-template-columns:repeat(2,1fr)}
+    .gallery img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:9px;margin-bottom:14px}
+    .gallery article{padding:12px}
     article{border:1px solid var(--line);border-radius:15px;background:#15101c;padding:22px}
     article h3{font-size:1.1rem;margin-bottom:8px}
     article p{margin-bottom:0}
@@ -48,7 +52,8 @@
     .install li+li{margin-top:8px}
     code{font-size:.93em;color:#ffd3c1}
     footer{border-top:1px solid var(--line);color:var(--muted);font-size:.88rem}
-    @media(max-width:760px){.hero,.install{grid-template-columns:1fr}.hero{gap:40px}.modes{grid-template-columns:1fr}.wrap{width:calc(100% - 36px)}}
+    @media(max-width:760px){.hero,.install{grid-template-columns:1fr}.hero{gap:40px}.modes{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(2,1fr)}.wrap{width:calc(100% - 36px)}}
+    @media(max-width:440px){.gallery{grid-template-columns:1fr}}
     @media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}}
   </style>
 </head>
@@ -78,8 +83,13 @@
   </div>
   <section id="wallpapers">
     <h2>Pick what plays.</h2>
+    <div class="gallery">
+      <article><img src="./ink-bloom.webp" width="1440" height="900" loading="lazy" alt=""><h3>Ink Bloom</h3><p>Move your pointer to leave a bright blue and green trail that opens into wide curls and slowly fades.</p></article>
+      <article><img src="./tide.webp" width="640" height="400" loading="lazy" alt=""><h3>Tidal Glass</h3><p>Move your pointer to bend glassy ribbons into waves.</p></article>
+      <article><img src="./atlas.webp" width="640" height="400" loading="lazy" alt=""><h3>Star Atlas</h3><p>Drift through a star field and pull nearby stars into temporary constellations.</p></article>
+      <article><img src="./embers.webp" width="640" height="400" loading="lazy" alt=""><h3>Ember Garden</h3><p>Scatter a trail of warm sparks through a field of drifting embers.</p></article>
+    </div>
     <div class="modes">
-      <article><h3>Ink Bloom</h3><p>Move your pointer to leave a bright blue and green trail that opens into wide curls and slowly fades.</p></article>
       <article><h3>Website wallpaper</h3><p>Paste a URL to put a clock, dashboard, or web animation on your desktop. Click, scroll, type, and follow links on the desktop. Turn off Interactive Wallpaper to return to your desktop icons.</p></article>
       <article><h3>Your own Three.js scene</h3><p>Pick a JavaScript scene file. Turn on Interactive Wallpaper so your scene can respond to mouse input.</p></article>
     </div>

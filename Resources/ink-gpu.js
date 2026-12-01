@@ -332,7 +332,7 @@ function startInkGPU(canvas) {
   }
 
   resize();
-  window.macSurfaceInkPointer = pointer;
+  window.macSurfacePointer = pointer;
   canvas.addEventListener('pointermove', event => pointer(event.clientX, event.clientY, event.buttons !== 0));
   canvas.addEventListener('pointerdown', event => pointer(event.clientX, event.clientY, true));
   canvas.addEventListener('pointerleave', () => { lastPoint = null; });

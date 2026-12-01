@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: ./scripts/build.sh
-      - run: mkdir -p build/pages && cp site/index.html site/ink-bloom.webp site/MacSurface.zip build/pages/
+      - run: mkdir -p build/pages && cp site/index.html site/ink-bloom.webp site/tide.webp site/atlas.webp site/embers.webp site/MacSurface.zip build/pages/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/pages

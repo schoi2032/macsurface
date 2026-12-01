@@ -206,7 +206,7 @@ function trail(clientX, clientY, pressed = false) {
   needsClear = true;
 }
 
-window.macSurfaceInkPointer = trail;
+window.macSurfacePointer = trail;
 canvas.addEventListener('pointermove', (event) => trail(event.clientX, event.clientY, event.buttons !== 0));
 canvas.addEventListener('pointerdown', (event) => trail(event.clientX, event.clientY, true));
 canvas.addEventListener('pointerleave', () => { lastPoint = null; });

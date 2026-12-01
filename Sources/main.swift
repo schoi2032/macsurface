@@ -3,24 +3,42 @@ import AppKit
 import CoreGraphics
 import WebKit
 
+enum BuiltInWallpaper: String, CaseIterable {
+    case ink, tide, atlas, embers
+
+    var title: String {
+        switch self {
+        case .ink: return "Ink Bloom"
+        case .tide: return "Tidal Glass"
+        case .atlas: return "Star Atlas"
+        case .embers: return "Ember Garden"
+        }
+    }
+}
+
 enum Scene: Equatable {
-    case ink
+    case builtIn(BuiltInWallpaper)
     case web(URL)
     case local(URL)
     case script(URL)
 
     var label: String {
         switch self {
-        case .ink: return "Ink Bloom"
+        case .builtIn(let wallpaper): return wallpaper.title
         case .web(let url): return url.host ?? url.absoluteString
         case .local(let url): return url.deletingLastPathComponent().lastPathComponent + "/" + url.lastPathComponent
         case .script(let url): return url.lastPathComponent
         }
     }
 
+    var isBuiltIn: Bool {
+        if case .builtIn = self { return true }
+        return false
+    }
+
     var record: [String: String] {
         switch self {
-        case .ink: return ["kind": "ink"]
+        case .builtIn(let wallpaper): return ["kind": wallpaper.rawValue]
         case .web(let url): return ["kind": "web", "url": url.absoluteString]
         case .local(let url): return ["kind": "local", "url": url.absoluteString]
         case .script(let url): return ["kind": "script", "url": url.absoluteString]
@@ -28,19 +46,23 @@ enum Scene: Equatable {
     }
 
     init(_ record: [String: String]) {
+        if let kind = record["kind"], let wallpaper = BuiltInWallpaper(rawValue: kind) {
+            self = .builtIn(wallpaper)
+            return
+        }
         guard let value = record["url"], let url = URL(string: value) else {
-            self = .ink
+            self = .builtIn(.ink)
             return
         }
         switch record["kind"] {
         case "web": self = .web(url)
         case "local": self = .local(url)
         case "script": self = .script(url)
-        default: self = .ink
+        default: self = .builtIn(.ink)
         }
     }
 
-    init() { self = .ink }
+    init() { self = .builtIn(.ink) }
 }
 
 final class WallpaperWindow: NSWindow {
@@ -74,8 +96,8 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     private var interactive = false
     private var webInteraction: Bool { defaults.object(forKey: "webInteractive") as? Bool ?? true }
     private var scriptServer: ScriptServer?
-    private var inkPointerTimer: Timer?
-    private var lastInkPointer: NSPoint?
+    private var pointerTimer: Timer?
+    private var lastWallpaperPointer: NSPoint?
     private var windows: [WallpaperWindow] = []
     private var status: NSStatusItem!
     private var settings: NSWindow?
@@ -128,9 +150,11 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         menu.addItem(current)
         menu.addItem(.separator())
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
-        let ink = item("Ink Bloom", #selector(playInk))
-        ink.state = scene == .ink ? .on : .off
-        menu.addItem(ink)
+        let wallpapers = NSMenuItem(title: "Built-in wallpapers", action: nil, keyEquivalent: "")
+        let library = NSMenu()
+        addBuiltInChoices(to: library)
+        wallpapers.submenu = library
+        menu.addItem(wallpapers)
         menu.addItem(item("Use a website…", #selector(chooseWebsite)))
         if case .web = scene {
             menu.addItem(item("Website Back", #selector(websiteBack), key: "["))
@@ -175,7 +199,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         paused = false
         defaults.set(false, forKey: "paused")
         defaults.set(scene.record, forKey: "scene")
-        if next != .ink {
+        if !next.isBuiltIn {
             recent.removeAll { $0 == next }
             recent.insert(next, at: 0)
             recent = Array(recent.prefix(8))
@@ -184,7 +208,26 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         render()
     }
 
-    @objc private func playInk() { play(.ink) }
+    private func addBuiltInChoices(to menu: NSMenu) {
+        for wallpaper in BuiltInWallpaper.allCases {
+            let choice = item(wallpaper.title, #selector(playBuiltIn(_:)))
+            choice.representedObject = wallpaper.rawValue
+            choice.state = scene == .builtIn(wallpaper) ? .on : .off
+            menu.addItem(choice)
+        }
+    }
+
+    @objc private func showBuiltInChoices(_ sender: NSButton) {
+        let menu = NSMenu()
+        addBuiltInChoices(to: menu)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+    }
+
+    @objc private func playBuiltIn(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String,
+              let wallpaper = BuiltInWallpaper(rawValue: id) else { return }
+        play(.builtIn(wallpaper))
+    }
 
     @objc private func playRecent(_ sender: NSMenuItem) {
         guard recent.indices.contains(sender.tag) else { return }
@@ -202,16 +245,16 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         if case .web = scene { defaults.set(interactive, forKey: "webInteractive") }
         else { defaults.set(interactive, forKey: "interactive") }
         for window in windows { window.setInteractive(interactive) }
-        updateInkPointerTracking()
+        updateWallpaperPointerTracking()
         refreshControls()
     }
 
     @objc private func render() {
         windows.forEach { $0.orderOut(nil) }
         windows.removeAll()
-        inkPointerTimer?.invalidate()
-        inkPointerTimer = nil
-        lastInkPointer = nil
+        pointerTimer?.invalidate()
+        pointerTimer = nil
+        lastWallpaperPointer = nil
         scriptServer = nil
         outputError = nil
         refreshControls()
@@ -237,34 +280,34 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         } else {
             makeWindows()
         }
-        updateInkPointerTracking()
+        updateWallpaperPointerTracking()
     }
 
-    private func updateInkPointerTracking() {
-        inkPointerTimer?.invalidate()
-        inkPointerTimer = nil
-        lastInkPointer = nil
-        guard scene == .ink, !paused, !interactive else { return }
+    private func updateWallpaperPointerTracking() {
+        pointerTimer?.invalidate()
+        pointerTimer = nil
+        lastWallpaperPointer = nil
+        guard scene.isBuiltIn, !paused, !interactive else { return }
 
         let timer = Timer(timeInterval: 1.0 / 30, target: self,
-                          selector: #selector(updateInkPointer), userInfo: nil, repeats: true)
+                          selector: #selector(updateWallpaperPointer), userInfo: nil, repeats: true)
         timer.tolerance = 0.004
         RunLoop.main.add(timer, forMode: .common)
-        inkPointerTimer = timer
+        pointerTimer = timer
     }
 
-    @objc private func updateInkPointer() {
+    @objc private func updateWallpaperPointer() {
         let pointer = NSEvent.mouseLocation
-        guard let previous = lastInkPointer, pointer != previous else {
-            lastInkPointer = pointer
+        guard let previous = lastWallpaperPointer, pointer != previous else {
+            lastWallpaperPointer = pointer
             return
         }
-        lastInkPointer = pointer
+        lastWallpaperPointer = pointer
         guard let window = windows.first(where: { $0.isVisible && $0.frame.contains(pointer) }),
               let web = window.contentView as? WKWebView else { return }
         let x = pointer.x - window.frame.minX
         let y = window.frame.maxY - pointer.y
-        web.evaluateJavaScript("window.macSurfaceInkPointer?.(\(x), \(y))", completionHandler: nil)
+        web.evaluateJavaScript("window.macSurfacePointer?.(\(x), \(y))", completionHandler: nil)
     }
 
     private func makeWindows(scriptURL: URL? = nil) {
@@ -283,9 +326,12 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             window.setFrame(screen.frame, display: false)
             windows.append(window)
             switch scene {
-            case .ink:
-                if let url = Bundle.main.url(forResource: "ink", withExtension: "html") {
-                    web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+            case .builtIn(let wallpaper):
+                let page = wallpaper == .ink ? "ink" : "wallpaper"
+                if let file = Bundle.main.url(forResource: page, withExtension: "html") {
+                    var address = URLComponents(url: file, resolvingAgainstBaseURL: false)
+                    address?.fragment = wallpaper.rawValue
+                    web.loadFileURL(address?.url ?? file, allowingReadAccessTo: file.deletingLastPathComponent())
                 }
             case .web(let url):
                 web.load(URLRequest(url: url))
@@ -424,7 +470,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             status.textColor = .secondaryLabelColor
             status.lineBreakMode = .byTruncatingTail
             sceneLabel = status
-            let ink = NSButton(title: "Play Ink Bloom", target: self, action: #selector(playInk))
+            let library = NSButton(title: "Built-in wallpapers…", target: self, action: #selector(showBuiltInChoices(_:)))
             let web = NSButton(title: "Use a website…", target: self, action: #selector(chooseWebsite))
             let local = NSButton(title: "Add a JavaScript scene…", target: self, action: #selector(chooseLocal))
             let interaction = NSButton(checkboxWithTitle: "Interactive wallpaper", target: self, action: #selector(toggleInteraction))
@@ -436,7 +482,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             let error = NSTextField(wrappingLabelWithString: "")
             error.textColor = .systemRed
             errorLabel = error
-            let stack = NSStackView(views: [title, status, ink, web, local, pause, interaction, hint, error])
+            let stack = NSStackView(views: [title, status, library, web, local, pause, interaction, hint, error])
             stack.orientation = .vertical
             stack.alignment = .leading
             stack.spacing = 12

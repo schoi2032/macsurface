@@ -10,7 +10,7 @@ for arch in arm64 x86_64; do
 done
 lipo -create build/MacSurface-arm64 build/MacSurface-x86_64 -output "$app/Contents/MacOS/MacSurface"
 cp Resources/Info.plist "$app/Contents/"
-cp Resources/ink.html Resources/ink-gpu.js "$app/Contents/Resources/"
+cp Resources/ink.html Resources/ink-gpu.js Resources/wallpaper.html Resources/wallpaper.js "$app/Contents/Resources/"
 codesign --force --sign "${MACSURFACE_SIGNING_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 archive="$PWD/site/MacSurface.zip"
