@@ -285,7 +285,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             switch scene {
             case .ink:
                 if let url = Bundle.main.url(forResource: "ink", withExtension: "html") {
-                    web.loadFileURL(url, allowingReadAccessTo: url)
+                    web.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
                 }
             case .web(let url):
                 web.load(URLRequest(url: url))

@@ -9,8 +9,20 @@ body{background:#04060d}
 canvas{touch-action:none}
 </style>
 <canvas aria-label="A blue and green ink trail that follows the pointer and gradually fades"></canvas>
+<script src="./ink-gpu.js"></script>
 <script>
-const canvas = document.querySelector('canvas');
+(() => {
+let canvas = document.querySelector('canvas');
+if (typeof startInkGPU === 'function') {
+  try {
+    if (startInkGPU(canvas)) return;
+  } catch (error) {
+    console.warn('Ink Bloom is using its fallback renderer.', error);
+  }
+  const fallback = canvas.cloneNode();
+  canvas.replaceWith(fallback);
+  canvas = fallback;
+}
 const display = canvas.getContext('2d', { alpha: false });
 const buffer = document.createElement('canvas');
 const context = buffer.getContext('2d', { alpha: false });
@@ -212,5 +224,6 @@ function animate(now) {
   requestAnimationFrame(animate);
 }
 requestAnimationFrame(animate);
+})();
 </script>
 </html>
