@@ -26,7 +26,9 @@ jobs:
           cp site/index.html site/MacSurface.zip \
             site/ink-bloom.webp site/tide.webp site/atlas.webp site/embers.webp \
             site/aurora.webp site/sonar.webp site/gravity.webp site/rain.webp \
-            site/grid.webp site/kaleidoscope.webp build/pages/
+            site/grid.webp site/kaleidoscope.webp \
+            site/ocean.webp site/chrome.webp site/obsidian.webp site/midnight.webp \
+            site/cloudbreaker.webp site/reef.webp site/silk.webp site/city.webp build/pages/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/pages

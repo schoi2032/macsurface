@@ -5,6 +5,7 @@ import WebKit
 
 enum BuiltInWallpaper: String, CaseIterable {
     case ink, tide, atlas, embers, aurora, sonar, gravity, rain, grid, kaleidoscope
+    case ocean, chrome, obsidian, midnight, cloudbreaker, reef, silk, city
 
     var title: String {
         switch self {
@@ -18,6 +19,14 @@ enum BuiltInWallpaper: String, CaseIterable {
         case .rain: return "Rain on Glass"
         case .grid: return "Neon Horizon"
         case .kaleidoscope: return "Kaleidoscope"
+        case .ocean: return "Bioluminescent Ocean"
+        case .chrome: return "Liquid Chrome"
+        case .obsidian: return "Obsidian Bloom"
+        case .midnight: return "Magnetic Midnight"
+        case .cloudbreaker: return "Cloudbreaker"
+        case .reef: return "Crystal Reef"
+        case .silk: return "Silk in Zero Gravity"
+        case .city: return "Miniature Night City"
         }
     }
 }

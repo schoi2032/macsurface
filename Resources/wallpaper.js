@@ -8,6 +8,8 @@
   let width, height, background, lastFrame = -Infinity, animation = 0;
   const ripples = [];
   const sparks = [];
+  const trail = [];
+  let trailSequence = 0;
 
   // The base compositions stay consistent each time a scene is opened.
   let seed = 14933;
@@ -156,7 +158,9 @@
     tide: { title: 'Tidal Glass', draw: tide },
     atlas: { title: 'Star Atlas', draw: atlas },
     embers: { title: 'Ember Garden', draw: garden },
-    ...window.macSurfaceScenes
+    ...window.macSurfaceScenes,
+    ...window.macSurfaceSurfaces,
+    ...window.macSurfaceWorlds
   };
   const scene = scenes[name] ?? scenes.atlas;
 
@@ -175,12 +179,16 @@
       ripples.push({ x, y, age: 0 });
       if (ripples.length > 6) ripples.shift();
     }
+    if (scene.recordsTrail && (distance >= 3 || pressed || trail.length === 0)) {
+      trail.push({ x, y, at: now / 1000, seed: trailSequence++ });
+      if (trail.length > 144) trail.shift();
+    }
     Object.assign(pointer, { x, y, at: now });
   }
 
   function draw(t) {
     context.drawImage(background, 0, 0, width, height);
-    scene.draw(t, { context, width, height, pointer, ripples });
+    scene.draw(t, { context, width, height, pointer, ripples, trail });
   }
 
   function resize() {
@@ -202,6 +210,7 @@
     if (now - lastFrame >= 16) {
       const dt = lastFrame === -Infinity ? 0 : Math.min(.05, (now - lastFrame) / 1000);
       lastFrame = now;
+      while (trail.length && now / 1000 - trail[0].at > 7) trail.shift();
       pointer.strength += ((now - pointer.at < 720 ? 1 : 0) - pointer.strength) * Math.min(1, dt * 5);
       for (let i = ripples.length - 1; i >= 0; i--) {
         ripples[i].age += dt;
@@ -228,6 +237,7 @@
     pointer.strength = 0;
     ripples.length = 0;
     sparks.length = 0;
+    trail.length = 0;
     if (motion.matches) draw(0);
     else animation = requestAnimationFrame(frame);
   }
