@@ -153,14 +153,14 @@ function trail(clientX, clientY, pressed = false) {
   const dy = previous ? y - previous.y : 0;
   if (previous && Math.hypot(dx, dy) < .08 && !pressed) return;
   const steps = Math.min(40, Math.max(1, Math.ceil(Math.hypot(dx, dy) / 1.35)));
-  const radius = Math.max(1.45, Math.min(width, height) * .022) * (pressed ? 1.35 : 1);
+  const radius = Math.max(2.2, Math.min(width, height) * .034) * (pressed ? 1.35 : 1);
   for (let step = 1; step <= steps; step++) {
     const fraction = step / steps;
     const px = x - dx * (1 - fraction), py = y - dy * (1 - fraction);
     const blend = .5 + .5 * Math.sin(px * .115 + py * .085 + now * .0025);
     const color = blue.map((component, index) => component + (green[index] - component) * blend);
     drop(px, py, clamp(dx * .12, -1.25, 1.25) + .06, clamp(dy * .12, -1.25, 1.25) - .08,
-         color, radius, pressed ? .52 : .32);
+         color, radius, pressed ? .65 : .42);
   }
   lastPoint = { x, y };
   lastInk = now;
