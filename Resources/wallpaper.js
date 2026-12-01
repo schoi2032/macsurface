@@ -39,7 +39,7 @@
       atlas: ['#10162d', '#24224b', '#080b18'],
       embers: ['#170e24', '#452136', '#0f0c1d']
     };
-    const [base, glow, edge] = palettes[name] ?? palettes.atlas;
+    const [base, glow, edge] = scene.colors ?? palettes[name] ?? palettes.atlas;
     context.fillStyle = base;
     context.fillRect(0, 0, width, height);
     const gradient = context.createRadialGradient(width * .63, height * .55, 0,
@@ -155,7 +155,8 @@
   const scenes = {
     tide: { title: 'Tidal Glass', draw: tide },
     atlas: { title: 'Star Atlas', draw: atlas },
-    embers: { title: 'Ember Garden', draw: garden }
+    embers: { title: 'Ember Garden', draw: garden },
+    ...window.macSurfaceScenes
   };
   const scene = scenes[name] ?? scenes.atlas;
 
@@ -179,7 +180,7 @@
 
   function draw(t) {
     context.drawImage(background, 0, 0, width, height);
-    scene.draw(t);
+    scene.draw(t, { context, width, height, pointer, ripples });
   }
 
   function resize() {

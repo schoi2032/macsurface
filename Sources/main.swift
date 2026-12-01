@@ -4,7 +4,7 @@ import CoreGraphics
 import WebKit
 
 enum BuiltInWallpaper: String, CaseIterable {
-    case ink, tide, atlas, embers
+    case ink, tide, atlas, embers, aurora, sonar, gravity, rain, grid, kaleidoscope
 
     var title: String {
         switch self {
@@ -12,6 +12,12 @@ enum BuiltInWallpaper: String, CaseIterable {
         case .tide: return "Tidal Glass"
         case .atlas: return "Star Atlas"
         case .embers: return "Ember Garden"
+        case .aurora: return "Aurora Veil"
+        case .sonar: return "Sonar Field"
+        case .gravity: return "Gravity Well"
+        case .rain: return "Rain on Glass"
+        case .grid: return "Neon Horizon"
+        case .kaleidoscope: return "Kaleidoscope"
         }
     }
 }
