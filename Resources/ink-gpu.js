@@ -1,6 +1,6 @@
 /* Ink travels through a screen-space fluid. The dye has its own finer grid so
    the flow can be solved cheaply without blurring the visible strands. */
-function startInkGPU(canvas) {
+function startInkGPU(canvas, initiallyActive = true) {
   const gl = canvas.getContext('webgl2', {
     alpha: false, antialias: false, depth: false, stencil: false
   });
@@ -221,6 +221,7 @@ function startInkGPU(canvas) {
   let velocity, ink, pressure, spin, spread, grid, aspect;
   let lastPoint, lastInput = -Infinity, lastFrame = 0, active = false, lost = false;
   let idleVisibility = 1;
+  let enabled = initiallyActive, animation = 0;
   gl.clearColor(0, 0, 0, 0);
   gl.bindVertexArray(gl.createVertexArray());
 
@@ -267,7 +268,7 @@ function startInkGPU(canvas) {
   }
 
   function pointer(x, y, pressed = false) {
-    if (reducedMotion.matches || lost) return;
+    if (!enabled || reducedMotion.matches || lost) return;
     const now = performance.now();
     const point = [x / innerWidth, 1 - y / innerHeight];
     const previous = now - lastInput < 170 ? lastPoint : null;
@@ -328,7 +329,7 @@ function startInkGPU(canvas) {
       paint();
       lastFrame = now;
     }
-    requestAnimationFrame(animate);
+    animation = requestAnimationFrame(animate);
   }
 
   resize();
@@ -342,6 +343,18 @@ function startInkGPU(canvas) {
   });
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   window.addEventListener('resize', resize);
-  requestAnimationFrame(animate);
-  return true;
+  if (enabled) animation = requestAnimationFrame(animate);
+  return {
+    canvas,
+    pointer,
+    setActive(value) {
+      if (enabled === value) return;
+      enabled = value;
+      cancelAnimationFrame(animation);
+      if (enabled) {
+        clear();
+        animation = requestAnimationFrame(animate);
+      }
+    }
+  };
 }

@@ -2,7 +2,10 @@
   const canvas = document.querySelector('canvas');
   const context = canvas.getContext('2d', { alpha: false });
   const motion = window.macSurfaceMotion ?? matchMedia('(prefers-reduced-motion: reduce)');
-  const name = location.hash.slice(1);
+  let name = '';
+  let scene;
+  const ink = startInk(document.querySelector('#ink'), false);
+  const inkCanvas = ink.canvas;
   const tau = Math.PI * 2;
   const pointer = { x: 0, y: 0, strength: 0, at: -Infinity };
   let width, height, background, lastFrame = -Infinity, animation = 0;
@@ -163,10 +166,9 @@
     ...window.macSurfaceWorlds,
     ...window.macSurfaceAmbient
   };
-  const scene = scenes[name] ?? scenes.atlas;
 
   function emit(x, y, pressed) {
-    if (motion.matches || scene.behavior === 'animated' || scene.behavior === 'static') return;
+    if (name === 'ink' || motion.matches || scene.behavior === 'animated' || scene.behavior === 'static') return;
     const now = performance.now();
     const distance = Math.hypot(x - pointer.x, y - pointer.y);
     if (name === 'embers' && (distance > 5 || pressed)) {
@@ -240,19 +242,37 @@
     sparks.length = 0;
     trail.length = 0;
     lastFrame = -Infinity;
+    if (name === 'ink') return;
     if (motion.matches || scene.behavior === 'static') draw(0);
     else animation = requestAnimationFrame(frame);
   }
 
-  document.title = scene.title;
-  canvas.setAttribute('aria-label', scene.title);
-  if (scene.behavior !== 'animated' && scene.behavior !== 'static') {
-    window.macSurfacePointer = emit;
-    canvas.addEventListener('pointermove', event => emit(event.clientX, event.clientY, false));
-    canvas.addEventListener('pointerdown', event => emit(event.clientX, event.clientY, true));
-  }
-  window.addEventListener('resize', resize);
+  // Keep both renderers warm; a selection only redraws the existing canvases.
+  window.macSurfaceSelectWallpaper = next => {
+    name = next === 'ink' || scenes[next] ? next : 'atlas';
+    scene = scenes[name] ?? scenes.atlas;
+    const isInk = name === 'ink';
+    canvas.hidden = isInk;
+    inkCanvas.hidden = !isInk;
+    ink.setActive(isInk);
+    document.title = isInk ? 'Ink Bloom' : scene.title;
+    canvas.setAttribute('aria-label', document.title);
+    delete window.macSurfacePointer;
+    if (isInk) window.macSurfacePointer = ink.pointer;
+    else if (scene.behavior !== 'animated' && scene.behavior !== 'static') {
+      window.macSurfacePointer = emit;
+    }
+    pointer.at = -Infinity;
+    pointer.strength = 0;
+    trailSequence = 0;
+    cancelAnimationFrame(animation);
+    ripples.length = sparks.length = trail.length = 0;
+    if (!isInk) resize();
+    updateMotion();
+  };
+  canvas.addEventListener('pointermove', event => emit(event.clientX, event.clientY, false));
+  canvas.addEventListener('pointerdown', event => emit(event.clientX, event.clientY, true));
+  window.addEventListener('resize', () => { if (name !== 'ink') resize(); });
   motion.addEventListener('change', updateMotion);
-  resize();
-  updateMotion();
+  window.macSurfaceSelectWallpaper(location.hash.slice(1));
 })();

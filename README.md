@@ -20,6 +20,8 @@ The built-in library has 27 backgrounds, grouped and labeled by behavior:
 
 Animated and Static backgrounds keep desktop icons clickable and disable the Interactive wallpaper control. Switching back to an Interactive scene restores your saved interaction preference.
 
+Built-in backgrounds switch immediately in the existing wallpaper window, without reloading the browser or fading between scenes.
+
 Built-in wallpapers follow your Mac’s **Reduce Motion** accessibility setting by default. If a wallpaper looks still or does not respond to the pointer, enable **Animate with Reduce Motion** in MacSurface’s menu or Settings. This enables the built-in effects without changing your Mac’s accessibility settings. Interactive built-in wallpapers follow pointer movement even when **Interactive wallpaper** is off; interactive mode adds clicks and keeps the wallpaper above desktop icons.
 
 ## Bring a JavaScript scene

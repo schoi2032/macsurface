@@ -126,6 +126,7 @@ enum Scene: Equatable {
 final class WallpaperWindow: NSWindow {
     var displayID: CGDirectDisplayID = 0
     var wallpaperReady = false
+    var builtInWallpaper: BuiltInWallpaper?
 
     override var canBecomeKey: Bool { !ignoresMouseEvents }
     override var canBecomeMain: Bool { false }
@@ -302,7 +303,25 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             recent = Array(recent.prefix(8))
             defaults.set(recent.map(\.record), forKey: "recent")
         }
+        if case .builtIn(let wallpaper) = next, !windows.isEmpty,
+           windows.allSatisfy({ $0.builtInWallpaper != nil }) {
+            outputError = nil
+            for window in windows {
+                window.builtInWallpaper = wallpaper
+                window.setInteractive(interactive)
+                if window.wallpaperReady, let web = window.contentView as? WKWebView {
+                    select(wallpaper, in: web)
+                }
+            }
+            updateWallpaperPointerTracking()
+            refreshControls()
+            return
+        }
         render()
+    }
+
+    private func select(_ wallpaper: BuiltInWallpaper, in web: WKWebView) {
+        web.evaluateJavaScript("window.macSurfaceSelectWallpaper('\(wallpaper.rawValue)')", completionHandler: nil)
     }
 
     private func addBuiltInChoices(to menu: NSMenu) {
@@ -477,8 +496,8 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             windows.append(window)
             switch scene {
             case .builtIn(let wallpaper):
-                let page = wallpaper == .ink ? "ink" : "wallpaper"
-                if let file = Bundle.main.url(forResource: page, withExtension: "html") {
+                window.builtInWallpaper = wallpaper
+                if let file = Bundle.main.url(forResource: "wallpaper", withExtension: "html") {
                     var address = URLComponents(url: file, resolvingAgainstBaseURL: false)
                     address?.fragment = wallpaper.rawValue
                     web.loadFileURL(address?.url ?? file, allowingReadAccessTo: file.deletingLastPathComponent())
@@ -496,6 +515,8 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         if let window = windows.first(where: { $0.contentView === webView }) {
+            // A selection can change while the initial document is still loading.
+            if let wallpaper = window.builtInWallpaper { select(wallpaper, in: webView) }
             window.wallpaperReady = true
             window.orderBack(nil)
         }
