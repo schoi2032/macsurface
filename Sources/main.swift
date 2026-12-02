@@ -109,6 +109,10 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     private var recent: [Scene] = []
     private var paused = false
     private var interactive = false
+    private var animateWithReducedMotion: Bool { defaults.bool(forKey: "animateWithReducedMotion") }
+    private var motionLimited: Bool {
+        scene.isBuiltIn && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !animateWithReducedMotion
+    }
     private var webInteraction: Bool { defaults.object(forKey: "webInteractive") as? Bool ?? true }
     private var scriptServer: ScriptServer?
     private var pointerTimer: Timer?
@@ -121,6 +125,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     private var outputError: String?
     private var pauseButton: NSButton?
     private var interactionButton: NSButton?
+    private var motionButton: NSButton?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -140,6 +145,10 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         NotificationCenter.default.addObserver(
             self, selector: #selector(render), name: NSApplication.didChangeScreenParametersNotification, object: nil
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(refreshControls),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
+        )
         render()
         if !defaults.bool(forKey: "hasOpened") {
             defaults.set(true, forKey: "hasOpened")
@@ -158,9 +167,10 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         return item
     }
 
-    private func refreshControls() {
+    @objc private func refreshControls() {
         let menu = NSMenu()
-        let current = NSMenuItem(title: paused ? "Paused · \(scene.label)" : "Playing · \(scene.label)", action: nil, keyEquivalent: "")
+        let state = paused ? "Paused" : (motionLimited ? "Reduce Motion" : "Playing")
+        let current = NSMenuItem(title: "\(state) · \(scene.label)", action: nil, keyEquivalent: "")
         current.isEnabled = false
         menu.addItem(current)
         menu.addItem(.separator())
@@ -195,13 +205,17 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         let interaction = item("Interactive wallpaper", #selector(toggleInteraction), key: "i")
         interaction.state = interactive ? .on : .off
         menu.addItem(interaction)
+        let motion = item("Animate with Reduce Motion", #selector(toggleReducedMotionOverride))
+        motion.state = animateWithReducedMotion ? .on : .off
+        menu.addItem(motion)
         menu.addItem(item("Reload wallpaper", #selector(render), key: "r"))
         menu.addItem(.separator())
         menu.addItem(item("Quit MacSurface", #selector(quit), key: "q"))
         status.menu = menu
-        sceneLabel?.stringValue = (paused ? "Paused · " : "Playing · ") + scene.label
+        sceneLabel?.stringValue = "\(state) · \(scene.label)"
         pauseButton?.title = paused ? "Resume wallpaper" : "Pause wallpaper"
         interactionButton?.state = interactive ? .on : .off
+        motionButton?.state = animateWithReducedMotion ? .on : .off
         errorLabel?.stringValue = outputError ?? ""
     }
 
@@ -262,6 +276,11 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         for window in windows { window.setInteractive(interactive) }
         updateWallpaperPointerTracking()
         refreshControls()
+    }
+
+    @objc private func toggleReducedMotionOverride() {
+        defaults.set(!animateWithReducedMotion, forKey: "animateWithReducedMotion")
+        render()
     }
 
     @objc private func render() {
@@ -327,7 +346,15 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
 
     private func makeWindows(scriptURL: URL? = nil) {
         for screen in NSScreen.screens {
-            let web = WallpaperView(frame: .zero)
+            let configuration = WKWebViewConfiguration()
+            if scene.isBuiltIn && animateWithReducedMotion {
+                // Only our scenes use this preference; websites retain the system setting.
+                configuration.userContentController.addUserScript(WKUserScript(
+                    source: "window.macSurfaceMotion = matchMedia('not all');",
+                    injectionTime: .atDocumentStart, forMainFrameOnly: true
+                ))
+            }
+            let web = WallpaperView(frame: .zero, configuration: configuration)
             web.navigationDelegate = self
             web.uiDelegate = self
             let window = WallpaperWindow(contentRect: screen.frame, styleMask: .borderless,
@@ -472,7 +499,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
 
     @objc private func showSettings() {
         if settings == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 405),
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 465),
                                   styleMask: [.titled, .closable, .miniaturizable],
                                   backing: .buffered, defer: false)
             window.title = "MacSurface"
@@ -490,6 +517,11 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             let local = NSButton(title: "Add a JavaScript scene…", target: self, action: #selector(chooseLocal))
             let interaction = NSButton(checkboxWithTitle: "Interactive wallpaper", target: self, action: #selector(toggleInteraction))
             interactionButton = interaction
+            let motion = NSButton(checkboxWithTitle: "Animate with Reduce Motion", target: self,
+                                  action: #selector(toggleReducedMotionOverride))
+            motionButton = motion
+            let motionHint = NSTextField(wrappingLabelWithString: "Enable wallpaper animation and pointer effects even when your Mac’s Reduce Motion setting is on.")
+            motionHint.textColor = .secondaryLabelColor
             let pause = NSButton(title: "", target: self, action: #selector(togglePause))
             pauseButton = pause
             let hint = NSTextField(wrappingLabelWithString: "Interactive mode lets you click, scroll, and type on the desktop. Switch it off to show desktop icons again.")
@@ -497,7 +529,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             let error = NSTextField(wrappingLabelWithString: "")
             error.textColor = .systemRed
             errorLabel = error
-            let stack = NSStackView(views: [title, status, library, web, local, pause, interaction, hint, error])
+            let stack = NSStackView(views: [title, status, library, web, local, pause, interaction, hint, motion, motionHint, error])
             stack.orientation = .vertical
             stack.alignment = .leading
             stack.spacing = 12
@@ -510,6 +542,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
                 stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 26),
                 status.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
                 hint.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
+                motionHint.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
                 error.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor)
             ])
             window.center()

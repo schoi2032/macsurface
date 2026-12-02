@@ -26,7 +26,7 @@ if (typeof startInkGPU === 'function') {
 const display = canvas.getContext('2d', { alpha: false });
 const buffer = document.createElement('canvas');
 const context = buffer.getContext('2d', { alpha: false });
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = window.macSurfaceMotion ?? matchMedia('(prefers-reduced-motion: reduce)');
 const blue = [.025, .32, 1];
 const green = [.04, 1, .43];
 let width, height, size, image, vx, vy, advX, advY, pressure, nextPressure, divergence, curl;

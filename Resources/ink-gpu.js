@@ -214,7 +214,7 @@ function startInkGPU(canvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const reducedMotion = window.macSurfaceMotion ?? matchMedia('(prefers-reduced-motion: reduce)');
   const pending = [];
   const blue = [.018, .36, 1.0];
   const jade = [.025, .95, .3];

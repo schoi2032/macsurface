@@ -12,6 +12,8 @@ The default build uses ad hoc signing. Set `MACSURFACE_SIGNING_IDENTITY` to a De
 
 Click the MacSurface icon in the menu bar to select a wallpaper, pause, or reload. Enable **Interactive wallpaper** to send clicks, scrolls, and pointer movement to the wallpaper. Website wallpapers start interactive. Turn it off to reach desktop icons again. The menu bar includes website history controls and a shortcut to open the current page in your browser. Closing Settings leaves the wallpaper running. **Quit MacSurface** exits the app, and MacSurface remembers your last scene for the next launch.
 
+Built-in wallpapers follow your Mac’s **Reduce Motion** accessibility setting by default. If a wallpaper looks still or does not respond to the pointer, enable **Animate with Reduce Motion** in MacSurface’s menu or Settings. This enables the built-in effects without changing your Mac’s accessibility settings. Built-in wallpapers follow pointer movement even when **Interactive wallpaper** is off; interactive mode adds clicks and keeps the wallpaper above desktop icons.
+
 ## Bring a JavaScript scene
 
 Choose **Add a JavaScript scene** and pick a `.js` or `.mjs` entry file. Try [PointerKnot.mjs](Examples/PointerKnot.mjs) first, then enable **Interactive wallpaper** and click the knot to toggle wireframe.

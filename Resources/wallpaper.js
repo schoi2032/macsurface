@@ -1,7 +1,7 @@
 (() => {
   const canvas = document.querySelector('canvas');
   const context = canvas.getContext('2d', { alpha: false });
-  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const motion = window.macSurfaceMotion ?? matchMedia('(prefers-reduced-motion: reduce)');
   const name = location.hash.slice(1);
   const tau = Math.PI * 2;
   const pointer = { x: 0, y: 0, strength: 0, at: -Infinity };
