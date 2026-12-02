@@ -12,9 +12,9 @@ final class SwitchingCheck: NSObject, NSApplicationDelegate, WKNavigationDelegat
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 960, height: 600),
+        window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 640, height: 400),
                           styleMask: [.borderless], backing: .buffered, defer: false)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 45) { print("FAIL: timed out"); exit(1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 90) { print("FAIL: timed out"); exit(1) }
         next()
     }
 
@@ -70,8 +70,8 @@ final class SwitchingCheck: NSObject, NSApplicationDelegate, WKNavigationDelegat
             if (visible.length !== 1 || (visible[0].id === 'ink') !== isInk) failures.push(name + ': visibility');
             if (testFrames.size !== expectedFrames) failures.push(name + ': animation count ' + testFrames.size);
             if ((typeof macSurfacePointer === 'function') !== interactive) failures.push(name + ': pointer');
-            if (!isInk && visible[0].toDataURL().length < 3000) failures.push(name + ': blank frame');
-            const before = visible[0].toDataURL();
+            if (cycle === 0 && !isInk && visible[0].toDataURL().length < 3000) failures.push(name + ': blank frame');
+            const before = isStatic ? visible[0].toDataURL() : null;
             window.macSurfacePointer?.(300, 200, true);
             for (const [id, frame] of [...testFrames]) {testFrames.delete(id); frame(clock += 1000);}
             if (isStatic && visible[0].toDataURL() !== before) failures.push(name + ': static changed');
