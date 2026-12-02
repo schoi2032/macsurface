@@ -160,12 +160,13 @@
     embers: { title: 'Ember Garden', draw: garden },
     ...window.macSurfaceScenes,
     ...window.macSurfaceSurfaces,
-    ...window.macSurfaceWorlds
+    ...window.macSurfaceWorlds,
+    ...window.macSurfaceAmbient
   };
   const scene = scenes[name] ?? scenes.atlas;
 
   function emit(x, y, pressed) {
-    if (motion.matches) return;
+    if (motion.matches || scene.behavior === 'animated' || scene.behavior === 'static') return;
     const now = performance.now();
     const distance = Math.hypot(x - pointer.x, y - pointer.y);
     if (name === 'embers' && (distance > 5 || pressed)) {
@@ -238,15 +239,18 @@
     ripples.length = 0;
     sparks.length = 0;
     trail.length = 0;
-    if (motion.matches) draw(0);
+    lastFrame = -Infinity;
+    if (motion.matches || scene.behavior === 'static') draw(0);
     else animation = requestAnimationFrame(frame);
   }
 
   document.title = scene.title;
   canvas.setAttribute('aria-label', scene.title);
-  window.macSurfacePointer = emit;
-  canvas.addEventListener('pointermove', event => emit(event.clientX, event.clientY, false));
-  canvas.addEventListener('pointerdown', event => emit(event.clientX, event.clientY, true));
+  if (scene.behavior !== 'animated' && scene.behavior !== 'static') {
+    window.macSurfacePointer = emit;
+    canvas.addEventListener('pointermove', event => emit(event.clientX, event.clientY, false));
+    canvas.addEventListener('pointerdown', event => emit(event.clientX, event.clientY, true));
+  }
   window.addEventListener('resize', resize);
   motion.addEventListener('change', updateMotion);
   resize();

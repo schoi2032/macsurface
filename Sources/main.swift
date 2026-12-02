@@ -3,9 +3,33 @@ import AppKit
 import CoreGraphics
 import WebKit
 
+enum WallpaperBehavior: String, CaseIterable {
+    case interactive = "Interactive"
+    case animated = "Animated"
+    case still = "Static"
+
+    var detail: String {
+        switch self {
+        case .interactive: return "Interactive · Moves and reacts to your pointer."
+        case .animated: return "Animated · Moves on its own, with no mouse interaction."
+        case .still: return "Static · A still background with no animation or interaction."
+        }
+    }
+}
+
 enum BuiltInWallpaper: String, CaseIterable {
     case ink, tide, atlas, embers, aurora, sonar, gravity, rain, grid, kaleidoscope
     case ocean, chrome, obsidian, midnight, cloudbreaker, reef, silk, city
+    case moonlake, snowfall, nebula, fireflies, jellyfish, colorflow
+    case dunes, alpine, paper
+
+    var behavior: WallpaperBehavior {
+        switch self {
+        case .moonlake, .snowfall, .nebula, .fireflies, .jellyfish, .colorflow: return .animated
+        case .dunes, .alpine, .paper: return .still
+        default: return .interactive
+        }
+    }
 
     var title: String {
         switch self {
@@ -27,6 +51,15 @@ enum BuiltInWallpaper: String, CaseIterable {
         case .reef: return "Crystal Reef"
         case .silk: return "Silk in Zero Gravity"
         case .city: return "Miniature Night City"
+        case .moonlake: return "Moonlit Lake"
+        case .snowfall: return "Quiet Snowfall"
+        case .nebula: return "Nebula Drift"
+        case .fireflies: return "Firefly Meadow"
+        case .jellyfish: return "Jellyfish Ballet"
+        case .colorflow: return "Color Flow"
+        case .dunes: return "Desert Dunes"
+        case .alpine: return "Alpine Dusk"
+        case .paper: return "Paper Waves"
         }
     }
 }
@@ -48,6 +81,16 @@ enum Scene: Equatable {
 
     var isBuiltIn: Bool {
         if case .builtIn = self { return true }
+        return false
+    }
+
+    var supportsInteraction: Bool {
+        if case .builtIn(let wallpaper) = self { return wallpaper.behavior == .interactive }
+        return true
+    }
+
+    var isStatic: Bool {
+        if case .builtIn(let wallpaper) = self { return wallpaper.behavior == .still }
         return false
     }
 
@@ -114,7 +157,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     private var interactive = false
     private var animateWithReducedMotion: Bool { defaults.bool(forKey: "animateWithReducedMotion") }
     private var motionLimited: Bool {
-        scene.isBuiltIn && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !animateWithReducedMotion
+        scene.isBuiltIn && !scene.isStatic && NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && !animateWithReducedMotion
     }
     private var webInteraction: Bool { defaults.object(forKey: "webInteractive") as? Bool ?? true }
     private var scriptServer: ScriptServer?
@@ -125,6 +168,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     private var status: NSStatusItem!
     private var settings: NSWindow?
     private var sceneLabel: NSTextField?
+    private var behaviorLabel: NSTextField?
     private var errorLabel: NSTextField?
     private var outputError: String?
     private var pauseButton: NSButton?
@@ -138,6 +182,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         paused = defaults.bool(forKey: "paused")
         if case .web = scene { interactive = webInteraction }
         else { interactive = defaults.bool(forKey: "interactive") }
+        interactive = interactive && scene.supportsInteraction
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let icon = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: "MacSurface") {
             icon.isTemplate = true
@@ -178,10 +223,16 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
 
     @objc private func refreshControls() {
         let menu = NSMenu()
-        let state = paused ? "Paused" : (motionLimited ? "Reduce Motion" : "Playing")
+        menu.autoenablesItems = false
+        let state = paused ? "Paused" : (scene.isStatic ? "Static" : (motionLimited ? "Reduce Motion" : "Playing"))
         let current = NSMenuItem(title: "\(state) · \(scene.label)", action: nil, keyEquivalent: "")
         current.isEnabled = false
         menu.addItem(current)
+        if case .builtIn(let wallpaper) = scene {
+            let detail = NSMenuItem(title: wallpaper.behavior.detail, action: nil, keyEquivalent: "")
+            detail.isEnabled = false
+            menu.addItem(detail)
+        }
         menu.addItem(.separator())
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
         let wallpapers = NSMenuItem(title: "Built-in wallpapers", action: nil, keyEquivalent: "")
@@ -213,6 +264,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         menu.addItem(item(paused ? "Resume wallpaper" : "Pause wallpaper", #selector(togglePause)))
         let interaction = item("Interactive wallpaper", #selector(toggleInteraction), key: "i")
         interaction.state = interactive ? .on : .off
+        interaction.isEnabled = scene.supportsInteraction
         menu.addItem(interaction)
         let motion = item("Animate with Reduce Motion", #selector(toggleReducedMotionOverride))
         motion.state = animateWithReducedMotion ? .on : .off
@@ -224,6 +276,12 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         sceneLabel?.stringValue = "\(state) · \(scene.label)"
         pauseButton?.title = paused ? "Resume wallpaper" : "Pause wallpaper"
         interactionButton?.state = interactive ? .on : .off
+        interactionButton?.isEnabled = scene.supportsInteraction
+        if case .builtIn(let wallpaper) = scene {
+            behaviorLabel?.stringValue = wallpaper.behavior.detail
+        } else {
+            behaviorLabel?.stringValue = "Enable Interactive wallpaper to click, scroll, and type."
+        }
         motionButton?.state = animateWithReducedMotion ? .on : .off
         errorLabel?.stringValue = outputError ?? ""
     }
@@ -234,6 +292,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         scene = next
         if case .web = next { interactive = webInteraction }
         else { interactive = defaults.bool(forKey: "interactive") }
+        interactive = interactive && next.supportsInteraction
         paused = false
         defaults.set(false, forKey: "paused")
         defaults.set(scene.record, forKey: "scene")
@@ -247,11 +306,17 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     }
 
     private func addBuiltInChoices(to menu: NSMenu) {
-        for wallpaper in BuiltInWallpaper.allCases {
-            let choice = item(wallpaper.title, #selector(playBuiltIn(_:)))
-            choice.representedObject = wallpaper.rawValue
-            choice.state = scene == .builtIn(wallpaper) ? .on : .off
-            menu.addItem(choice)
+        for behavior in WallpaperBehavior.allCases {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            let heading = NSMenuItem(title: behavior.detail, action: nil, keyEquivalent: "")
+            heading.isEnabled = false
+            menu.addItem(heading)
+            for wallpaper in BuiltInWallpaper.allCases where wallpaper.behavior == behavior {
+                let choice = item("\(wallpaper.title) · \(behavior.rawValue)", #selector(playBuiltIn(_:)))
+                choice.representedObject = wallpaper.rawValue
+                choice.state = scene == .builtIn(wallpaper) ? .on : .off
+                menu.addItem(choice)
+            }
         }
     }
 
@@ -279,6 +344,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     }
 
     @objc private func toggleInteraction() {
+        guard scene.supportsInteraction else { return }
         interactive.toggle()
         if case .web = scene { defaults.set(interactive, forKey: "webInteractive") }
         else { defaults.set(interactive, forKey: "interactive") }
@@ -333,7 +399,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         pointerTimer?.invalidate()
         pointerTimer = nil
         lastWallpaperPointer = nil
-        guard scene.isBuiltIn, !paused, !interactive else { return }
+        guard scene.isBuiltIn, scene.supportsInteraction, !paused, !interactive else { return }
 
         let timer = Timer(timeInterval: 1.0 / 30, target: self,
                           selector: #selector(updateWallpaperPointer), userInfo: nil, repeats: true)
@@ -543,7 +609,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
 
     @objc private func showSettings() {
         if settings == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 470, height: 465),
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 510, height: 520),
                                   styleMask: [.titled, .closable, .miniaturizable],
                                   backing: .buffered, defer: false)
             window.title = "MacSurface"
@@ -556,6 +622,9 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             status.textColor = .secondaryLabelColor
             status.lineBreakMode = .byTruncatingTail
             sceneLabel = status
+            let behavior = NSTextField(wrappingLabelWithString: "")
+            behavior.textColor = .secondaryLabelColor
+            behaviorLabel = behavior
             let library = NSButton(title: "Built-in wallpapers…", target: self, action: #selector(showBuiltInChoices(_:)))
             let web = NSButton(title: "Use a website…", target: self, action: #selector(chooseWebsite))
             let local = NSButton(title: "Add a JavaScript scene…", target: self, action: #selector(chooseLocal))
@@ -573,11 +642,11 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             let error = NSTextField(wrappingLabelWithString: "")
             error.textColor = .systemRed
             errorLabel = error
-            let stack = NSStackView(views: [title, status, library, web, local, pause, interaction, hint, motion, motionHint, error])
+            let stack = NSStackView(views: [title, status, behavior, library, web, local, pause, interaction, hint, motion, motionHint, error])
             stack.orientation = .vertical
             stack.alignment = .leading
             stack.spacing = 12
-            stack.setCustomSpacing(21, after: status)
+            stack.setCustomSpacing(21, after: behavior)
             stack.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(stack)
             NSLayoutConstraint.activate([
@@ -585,6 +654,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
                 stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
                 stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 26),
                 status.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
+                behavior.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
                 hint.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
                 motionHint.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor),
                 error.widthAnchor.constraint(lessThanOrEqualTo: stack.widthAnchor)
