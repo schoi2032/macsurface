@@ -81,6 +81,9 @@ enum Scene: Equatable {
 }
 
 final class WallpaperWindow: NSWindow {
+    var displayID: CGDirectDisplayID = 0
+    var wallpaperReady = false
+
     override var canBecomeKey: Bool { !ignoresMouseEvents }
     override var canBecomeMain: Bool { false }
 
@@ -115,6 +118,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     }
     private var webInteraction: Bool { defaults.object(forKey: "webInteractive") as? Bool ?? true }
     private var scriptServer: ScriptServer?
+    private var scriptURL: URL?
     private var pointerTimer: Timer?
     private var lastWallpaperPointer: NSPoint?
     private var windows: [WallpaperWindow] = []
@@ -143,8 +147,13 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         }
         status.button?.toolTip = "MacSurface"
         NotificationCenter.default.addObserver(
-            self, selector: #selector(render), name: NSApplication.didChangeScreenParametersNotification, object: nil
+            self, selector: #selector(updateScreens), name: NSApplication.didChangeScreenParametersNotification, object: nil
         )
+        for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidWakeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(restoreWallpaperWindows), name: name, object: nil
+            )
+        }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(refreshControls),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
@@ -290,6 +299,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         pointerTimer = nil
         lastWallpaperPointer = nil
         scriptServer = nil
+        scriptURL = nil
         outputError = nil
         refreshControls()
         guard !paused else { return }
@@ -302,7 +312,9 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
                     DispatchQueue.main.async {
                         guard let self, let server, self.scriptServer === server else { return }
                         switch result {
-                        case .success(let url): self.makeWindows(scriptURL: url)
+                        case .success(let url):
+                            self.scriptURL = url
+                            self.updateScreens()
                         case .failure(let error): self.outputError = error.localizedDescription; self.showSettings()
                         }
                     }
@@ -312,7 +324,7 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
                 showSettings()
             }
         } else {
-            makeWindows()
+            updateScreens()
         }
         updateWallpaperPointerTracking()
     }
@@ -344,8 +356,35 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         web.evaluateJavaScript("window.macSurfacePointer?.(\(x), \(y))", completionHandler: nil)
     }
 
-    private func makeWindows(scriptURL: URL? = nil) {
-        for screen in NSScreen.screens {
+    @objc private func restoreWallpaperWindows() {
+        guard !paused else { return }
+        // Keep the loaded page and its state when returning from another Space.
+        // Reassert desktop ordering without activating the app or navigating.
+        for window in windows where window.wallpaperReady {
+            window.orderBack(nil)
+        }
+    }
+
+    @objc private func updateScreens() {
+        guard !paused else { return }
+        if case .script = scene, scriptURL == nil { return }
+
+        let screens = NSScreen.screens
+        let displayKey = NSDeviceDescriptionKey("NSScreenNumber")
+        let connected = Set(screens.compactMap { ($0.deviceDescription[displayKey] as? NSNumber)?.uint32Value })
+        // Display notifications also occur during desktop transitions. Only
+        // discard windows for disconnected displays; existing pages stay loaded.
+        windows.removeAll { window in
+            guard !connected.contains(window.displayID) else { return false }
+            window.close()
+            return true
+        }
+        for screen in screens {
+            guard let displayID = (screen.deviceDescription[displayKey] as? NSNumber)?.uint32Value else { continue }
+            if let window = windows.first(where: { $0.displayID == displayID }) {
+                if window.frame != screen.frame { window.setFrame(screen.frame, display: true) }
+                continue
+            }
             let configuration = WKWebViewConfiguration()
             if scene.isBuiltIn && animateWithReducedMotion {
                 // Only our scenes use this preference; websites retain the system setting.
@@ -359,7 +398,10 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
             web.uiDelegate = self
             let window = WallpaperWindow(contentRect: screen.frame, styleMask: .borderless,
                                          backing: .buffered, defer: false)
+            window.displayID = displayID
             window.isReleasedWhenClosed = false
+            window.hidesOnDeactivate = false
+            window.animationBehavior = .none
             window.backgroundColor = NSColor(srgbRed: 0.06, green: 0.07, blue: 0.10, alpha: 1)
             window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
             window.setInteractive(interactive)
@@ -383,10 +425,12 @@ final class MacSurface: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
                 if let scriptURL { web.load(URLRequest(url: scriptURL)) }
             }
         }
+        restoreWallpaperWindows()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if let window = windows.first(where: { $0.contentView === webView }), !window.isVisible {
+        if let window = windows.first(where: { $0.contentView === webView }) {
+            window.wallpaperReady = true
             window.orderBack(nil)
         }
     }
