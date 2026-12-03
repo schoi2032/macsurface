@@ -17,3 +17,32 @@ This will open an icon on the top of your Mac. It is a circle icon half black an
 - Ember Garden
 - Aurora Veil
 - Sonar Field
+- Gravity Well
+- Rain on Glass
+- Neon Horizon
+- Kaleidoscope
+- Bioluminescent Ocean
+- Liquid Chrome
+- Obsidian Chrome
+- Magnetic Midnight
+- Cloudbreaker
+- Crystal Reef
+- Silk in Zero Gravity
+- Miniature Night City
+### Animated
+- Moonlit Lake
+- Quiet Snowfall
+- Nebula Drift
+- Firefly Meadow
+- Jellyfish Ballet
+- Color Flow
+### Static
+- Desert Dunes
+- Alpine Dusk
+- Paper Waves
+
+## Use a Website
+Add your own link to the website you want to use as your desktop.
+
+## Create your own code
+Add files to the program to run on your desktop.
